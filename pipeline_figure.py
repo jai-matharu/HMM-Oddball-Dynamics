@@ -4,7 +4,8 @@ each step.
 Sources for each step:
 - tSSS: the maxfilter-2.2.12 command files written by RED Tools (identical settings).
 - ICA: HMM_MaxfilterAndICA_*.py (automatic RED Tools pass, then a manual pass).
-- Co-registration, 1-30 Hz filter: SPM12; sensor normalisation, beamforming, bad-segment
+- 1-30 Hz filter: SPM12; co-registration (SPM12) is drawn in the HMM branch, the only one
+  that uses it; sensor normalisation, beamforming, bad-segment
   marking (oslview) and parcellation: OSL (HMM_Beamforming.m, HMM_BadSegments.m,
   HMM_ApplyParcellation_38.m). No PCA step: the option is off in HMM_FinishPreprocessing.m.
 - The event-related branch leaves after sensor normalisation: HMM_Epoching.m downsampled the
@@ -46,7 +47,6 @@ def main() -> None:
         ("Raw recordings", None),
         ("tSSS, movement\ncompensation", "maxfilter"),
         ("Automatic and\nmanual ICA", "mne"),
-        ("Co-registration\nwith MRI", "spm"),
         ("Band-pass\nfilter, 1–30 Hz", "spm"),
         ("Sensor\nnormalisation", "osl"),
     ]
@@ -60,6 +60,7 @@ def main() -> None:
         ("Amplitude per participant and window", "python"),
     ]
     hmm = [
+        ("Co-registration with MRI", "spm"),
         ("Beamforming (LCMV, 8 mm grid)", "osl"),
         ("Marking of bad segments", "osl"),
         ("Parcellation (38 cortical regions)", "osl"),
@@ -114,10 +115,10 @@ def main() -> None:
         arrow((x0 + sw, sy + sh / 2), (x1, sy + sh / 2))
 
     # The two branches.
-    col_w, bh, gap, top = 4.1, 0.54, 0.15, 7.05
+    col_w, bh, gap, top = 4.1, 0.50, 0.12, 7.05
     branches = [(0.15, "Event-related fields (sensor space)", erf),
                 (5.15, "Hidden Markov model (source space)", hmm)]
-    panel_y, panel_top = 1.55, 7.55
+    panel_y, panel_top = 1.48, 7.55
     centres, bottoms = [], []
     for px, title, steps in branches:
         panel(px, panel_y, 4.7, panel_top - panel_y, title)

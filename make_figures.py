@@ -461,7 +461,7 @@ def figure5_externalising_effects(merged, terms, output_dir, style, predictor, p
                markeredgewidth=1.2, label="Significant (BH-corrected)"),
         Line2D([], [], marker="o", linestyle="none", markersize=7,
                markerfacecolor=style.NEUTRAL_GREY, markeredgecolor=style.TEXT_PRIMARY,
-               markeredgewidth=0.4, label="Not significant")],
+               markeredgewidth=0.4, label="Non-significant")],
         loc="lower center", bbox_to_anchor=(0.5, 1.02), ncol=4, fontsize=12,
         handletextpad=0.4, columnspacing=1.8)
 

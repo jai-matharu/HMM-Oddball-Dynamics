@@ -447,14 +447,23 @@ def figure5_externalising_effects(merged, terms, output_dir, style, predictor, p
     ax.set_ylabel(f"t  ({predictor_label})")
     ax.set_title("A", loc="left", fontsize=16, fontweight="bold")
     from matplotlib.lines import Line2D
+    # Shape gives the measure, size and outline give significance; the legend sits above the
+    # panel so it never competes with the stems.
     ax.legend(handles=[
-        Line2D([], [], marker="o", linestyle="none", markersize=9,
+        Line2D([], [], marker="o", linestyle="none", markersize=11,
+               markerfacecolor="white", markeredgecolor=style.TEXT_PRIMARY,
+               markeredgewidth=1.2, label="Fractional occupancy"),
+        Line2D([], [], marker="s", linestyle="none", markersize=11,
+               markerfacecolor="white", markeredgecolor=style.TEXT_PRIMARY,
+               markeredgewidth=1.2, label="Transitions into state"),
+        Line2D([], [], marker="o", linestyle="none", markersize=11,
                markerfacecolor=style.NEUTRAL_GREY, markeredgecolor=style.TEXT_PRIMARY,
-               label="Fractional occupancy"),
-        Line2D([], [], marker="s", linestyle="none", markersize=9,
+               markeredgewidth=1.2, label="Significant (BH-corrected)"),
+        Line2D([], [], marker="o", linestyle="none", markersize=7,
                markerfacecolor=style.NEUTRAL_GREY, markeredgecolor=style.TEXT_PRIMARY,
-               label="Transitions into state")],
-        loc="upper left", ncol=2, fontsize=11)
+               markeredgewidth=0.4, label="Not significant")],
+        loc="lower center", bbox_to_anchor=(0.5, 1.02), ncol=4, fontsize=12,
+        handletextpad=0.4, columnspacing=1.8)
 
     # B: the three strongest states, occupancy against the measure.
     strongest = (look[(look.measure == "FO") & look.bh_significant]

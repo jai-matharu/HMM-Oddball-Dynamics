@@ -157,10 +157,10 @@ def figure2_state_maps(merged, state_maps_npz, parcellation, output_dir, style):
     cold_hot = LinearSegmentedColormap.from_list("cold_hot", [
         (0.00, "#33ffff"), (0.22, "#0099ff"), (0.47, "#000c7a"),
         (0.53, "#7a0000"), (0.78, "#ff6600"), (1.00, "#ffff33")])
-    # Parcel-level threshold, as in the resting-state paper's maps: within each state, only the
-    # top 20% of positive pattern values and the bottom 20% of negative values are drawn. The
+    # Parcel-level threshold (the resting-state paper used 20%): within each state, only the
+    # top 25% of positive pattern values and the bottom 25% of negative values are drawn. The
     # surface threshold then only trims the edges that smoothing spreads into hidden parcels.
-    keep_fraction = 0.20
+    keep_fraction = 0.25
     edge_fraction = 0.5            # of the smallest drawn |value|
     scale_percentile = 98.0        # saturate the top 2% of drawn vertices
 

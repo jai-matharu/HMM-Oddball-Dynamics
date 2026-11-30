@@ -157,8 +157,12 @@ def figure2_state_maps(merged, state_maps_npz, parcellation, output_dir, style):
     cold_hot = LinearSegmentedColormap.from_list("cold_hot", [
         (0.00, "#33ffff"), (0.22, "#0099ff"), (0.47, "#000c7a"),
         (0.53, "#7a0000"), (0.78, "#ff6600"), (1.00, "#ffff33")])
-    threshold_fraction = 0.35      # of each state's own scale
-    scale_percentile = 98.0        # saturate the top 2% of vertices
+    # Parcel-level threshold, as in the resting-state paper's maps: within each state, only the
+    # top 20% of positive pattern values and the bottom 20% of negative values are drawn. The
+    # surface threshold then only trims the edges that smoothing spreads into hidden parcels.
+    keep_fraction = 0.20
+    edge_fraction = 0.5            # of the smallest drawn |value|
+    scale_percentile = 98.0        # saturate the top 2% of drawn vertices
 
     style.apply_style()
     maps = np.load(state_maps_npz)["mean"]                    # 7 x 38
@@ -174,11 +178,19 @@ def figure2_state_maps(merged, state_maps_npz, parcellation, output_dir, style):
     # Project each state's parcel values into the volume, then onto the surface.
     # Sampling between the white and pial meshes follows the cortical ribbon, so
     # the 8 mm parcel grid reaches the surface without gaps.
-    surfaces, peaks = [], []
+    surfaces, peaks, thresholds = [], [], []
     for k in range(7):
+        shown = np.zeros(38, dtype=bool)
+        for sign in (1, -1):
+            v = sign * pattern[k]
+            pos = np.flatnonzero(v > 0)
+            n_keep = max(1, int(round(keep_fraction * pos.size)))
+            shown[pos[np.argsort(-v[pos])[:n_keep]]] = True
+        thresholds.append(edge_fraction * float(np.abs(pattern[k, shown]).min()))
         vol = np.zeros(labels.shape, dtype=float)
         for parcel in range(1, 39):
-            vol[labels == parcel] = pattern[k, parcel - 1]
+            if shown[parcel - 1]:
+                vol[labels == parcel] = pattern[k, parcel - 1]
         img = image.smooth_img(nib.Nifti1Image(vol, labels_img.affine), 4)
         surfaces.append({
             hemi: surface.vol_to_surf(img, getattr(fsaverage, f"pial_{hemi}"),
@@ -207,14 +219,14 @@ def figure2_state_maps(merged, state_maps_npz, parcellation, output_dir, style):
                              subplot_kw={"projection": "3d"})
     scales = []
     for k in range(7):
-        values = np.concatenate([surfaces[k][h] for h in ("left", "right")])
-        scale = float(np.percentile(np.abs(values), scale_percentile))
+        values = np.abs(np.concatenate([surfaces[k][h] for h in ("left", "right")]))
+        scale = float(np.percentile(values[values >= thresholds[k]], scale_percentile))
         scales.append(scale)
         for c, (hemi, view) in enumerate(views):
             plot_surf_stat_map(
                 getattr(fsaverage, f"infl_{hemi}"), surfaces[k][hemi],
                 hemi=hemi, view=view, bg_map=background[hemi], cmap=cold_hot,
-                vmin=-scale, vmax=scale, threshold=threshold_fraction * scale,
+                vmin=-scale, vmax=scale, threshold=thresholds[k],
                 colorbar=False, bg_on_data=False, axes=axes[k, c], figure=fig)
             axes[k, c].set_title("")
             if k == 0:

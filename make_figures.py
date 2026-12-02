@@ -145,7 +145,7 @@ def figure1_correlations(subject, output_dir, style):
 
 
 def figure2_state_maps(merged, state_maps_npz, parcellation, output_dir, style):
-    """Relative amplitude-envelope maps for the seven states, on an inflated surface."""
+    """Amplitude envelope of each state relative to the average of all states, on an inflated surface."""
     from matplotlib.colors import LinearSegmentedColormap
     from nilearn import datasets, image, surface
     from nilearn.plotting import plot_surf_stat_map
@@ -157,12 +157,15 @@ def figure2_state_maps(merged, state_maps_npz, parcellation, output_dir, style):
     cold_hot = LinearSegmentedColormap.from_list("cold_hot", [
         (0.00, "#33ffff"), (0.22, "#0099ff"), (0.47, "#000c7a"),
         (0.53, "#7a0000"), (0.78, "#ff6600"), (1.00, "#ffff33")])
-    # Parcel-level threshold (the resting-state paper used 20%): within each state, only the
-    # top 25% of positive pattern values and the bottom 25% of negative values are drawn. The
-    # surface threshold then only trims the edges that smoothing spreads into hidden parcels.
+    # Parcels are chosen on the spatial pattern (relative envelope minus the state's mean
+    # across parcels): the top 25% of positive and the bottom 25% of negative pattern values,
+    # i.e. the parcels where the state is most and least elevated relative to its own level.
+    # They are coloured by the relative envelope itself, which keeps the state's global level,
+    # so colour always gives the sign relative to the average of all states: State 7 is warm
+    # and State 6 cool wherever they are drawn. The surface threshold only trims the edges
+    # that smoothing spreads into hidden parcels.
     keep_fraction = 0.25
     edge_fraction = 0.5            # of the smallest drawn |value|
-    scale_percentile = 98.0        # saturate the top 2% of drawn vertices
 
     style.apply_style()
     maps = np.load(state_maps_npz)["mean"]                    # 7 x 38
@@ -178,7 +181,7 @@ def figure2_state_maps(merged, state_maps_npz, parcellation, output_dir, style):
     # Project each state's parcel values into the volume, then onto the surface.
     # Sampling between the white and pial meshes follows the cortical ribbon, so
     # the 8 mm parcel grid reaches the surface without gaps.
-    surfaces, peaks, thresholds = [], [], []
+    surfaces, thresholds = [], []
     for k in range(7):
         shown = np.zeros(38, dtype=bool)
         for sign in (1, -1):
@@ -186,20 +189,17 @@ def figure2_state_maps(merged, state_maps_npz, parcellation, output_dir, style):
             pos = np.flatnonzero(v > 0)
             n_keep = max(1, int(round(keep_fraction * pos.size)))
             shown[pos[np.argsort(-v[pos])[:n_keep]]] = True
-        thresholds.append(edge_fraction * float(np.abs(pattern[k, shown]).min()))
+        thresholds.append(edge_fraction * float(np.abs(relative[k, shown]).min()))
         vol = np.zeros(labels.shape, dtype=float)
         for parcel in range(1, 39):
             if shown[parcel - 1]:
-                vol[labels == parcel] = pattern[k, parcel - 1]
+                vol[labels == parcel] = relative[k, parcel - 1]
         img = image.smooth_img(nib.Nifti1Image(vol, labels_img.affine), 4)
         surfaces.append({
             hemi: surface.vol_to_surf(img, getattr(fsaverage, f"pial_{hemi}"),
                                       inner_mesh=getattr(fsaverage, f"white_{hemi}"),
                                       interpolation="linear")
             for hemi in ("left", "right")})
-        top = int(np.argmax(np.abs(pattern[k]))) + 1
-        ijk = np.array(np.where(labels == top)).mean(axis=1)
-        peaks.append(nib.affines.apply_affine(labels_img.affine, ijk))
 
     # Binarised curvature, as FreeSurfer and Workbench draw it: two flat greys
     # under the data rather than continuous shading through it, so the colour is
@@ -209,9 +209,9 @@ def figure2_state_maps(merged, state_maps_npz, parcellation, output_dir, style):
         curv = surface.load_surf_data(getattr(fsaverage, f"curv_{hemi}"))
         background[hemi] = np.where(curv > 0, 0.35, 0.65)
 
-    # Every state carries its own scale and its own colourbar. A shared scale
-    # would put states 3 and 6 (spatial SD 0.045 and 0.036) near the middle of a
-    # range set by state 1 (0.230) and leave them almost uncoloured.
+    # Every state carries its own scale, symmetric about zero and set by its largest
+    # |relative envelope|. A shared scale would saturate State 7 (up to +1.59 SD) and
+    # leave the within-state differences of the other states nearly invisible.
     views = [("left", "lateral"), ("left", "medial"),
              ("right", "medial"), ("right", "lateral")]
     palette = style.state_palette(7)
@@ -219,8 +219,7 @@ def figure2_state_maps(merged, state_maps_npz, parcellation, output_dir, style):
                              subplot_kw={"projection": "3d"})
     scales = []
     for k in range(7):
-        values = np.abs(np.concatenate([surfaces[k][h] for h in ("left", "right")]))
-        scale = float(np.percentile(values[values >= thresholds[k]], scale_percentile))
+        scale = float(np.abs(relative[k]).max())
         scales.append(scale)
         for c, (hemi, view) in enumerate(views):
             plot_surf_stat_map(
@@ -232,13 +231,12 @@ def figure2_state_maps(merged, state_maps_npz, parcellation, output_dir, style):
             if k == 0:
                 axes[k, c].set_title(f"{hemi.capitalize()} {view}", fontsize=12,
                                      fontweight="bold", pad=0)
-        x, y, z = peaks[k]
         axes[k, 0].text2D(-0.17, 0.5, f"State {k + 1}", transform=axes[k, 0].transAxes,
                           rotation=90, ha="center", va="center",
                           fontsize=15, fontweight="bold", color=palette[k])
         axes[k, 0].text2D(-0.04, 0.5,
                           f"FO {fo[k]:.3f}\noffset {offsets[k]:+.2f} SD\n"
-                          f"peak ({x:.0f}, {y:.0f}, {z:.0f})",
+                          f"range {relative[k].min():+.2f} to {relative[k].max():+.2f}",
                           transform=axes[k, 0].transAxes, rotation=90,
                           ha="center", va="center", fontsize=9,
                           color=style.TEXT_MUTED)
@@ -259,7 +257,7 @@ def figure2_state_maps(merged, state_maps_npz, parcellation, output_dir, style):
         cbar.set_ticklabels([f"{-scales[k]:.2f}", "0", f"{scales[k]:+.2f}"])
         cbar.ax.tick_params(labelsize=8, length=2)
         cbar.outline.set_visible(False)
-    fig.text(0.965, 0.5, "Relative amplitude envelope (SD)", rotation=90,
+    fig.text(0.965, 0.5, "Amplitude envelope relative to average (SD)", rotation=90,
              ha="center", va="center", fontsize=11, fontweight="bold")
     # A 164k-vertex mesh is ~330k triangles per panel, which as vector paths
     # would make the PDF several hundred megabytes. The meshes are rasterised at

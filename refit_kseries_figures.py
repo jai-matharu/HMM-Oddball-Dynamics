@@ -6,7 +6,8 @@ envelopes, exactly as refit_stability.py does. Rows are ordered by the analysed 
 states without a one-to-one partner follow in order of occupancy. A state whose matched
 correlation is at least MATCH_R is labelled and coloured as that state; below it, or with no
 partner, it is grey and labelled with its closest state. Thresholding and colour scaling follow
-make_figures.figure2_state_maps (top and bottom 25% of each state's parcels).
+make_figures.figure2_state_maps: parcels are chosen on the spatial pattern (top and bottom 25%)
+and coloured by the relative envelope, so the state's global level is kept.
 
     python refit_kseries_figures.py --refit-dir <refit_single_envelope> --tidy-dir <tidy_refit> \
         --parcellation <parcel38_volume.nii.gz> --output-dir <dir>
@@ -31,10 +32,9 @@ from refit_tidy import read_summary  # noqa: E402
 MATCH_R = 0.7          # display only
 KEEP_FRACTION = 0.25   # as Figure 2
 EDGE_FRACTION = 0.5
-SCALE_PERCENTILE = 98.0
 
 
-def draw(K, pattern, fo, offsets, labels_note, colours, row_titles, parcellation, path, style):
+def draw(K, pattern, rel, fo, offsets, labels_note, colours, row_titles, parcellation, path, style):
     from matplotlib.colors import LinearSegmentedColormap
     from nilearn import datasets, image, surface
     from nilearn.plotting import plot_surf_stat_map
@@ -64,17 +64,17 @@ def draw(K, pattern, fo, offsets, labels_note, colours, row_titles, parcellation
             if pos.size:
                 n_keep = max(1, int(round(KEEP_FRACTION * pos.size)))
                 shown[pos[np.argsort(-v[pos])[:n_keep]]] = True
-        threshold = EDGE_FRACTION * float(np.abs(p[shown]).min())
+        r_ = rel[row]
+        threshold = EDGE_FRACTION * float(np.abs(r_[shown]).min())
         vol = np.zeros(labels.shape)
         for parcel in range(1, 39):
             if shown[parcel - 1]:
-                vol[labels == parcel] = p[parcel - 1]
+                vol[labels == parcel] = r_[parcel - 1]
         img = image.smooth_img(nib.Nifti1Image(vol, labels_img.affine), 4)
         surf = {h: surface.vol_to_surf(img, getattr(fsaverage, f"pial_{h}"),
                                        inner_mesh=getattr(fsaverage, f"white_{h}"),
                                        interpolation="linear") for h in ("left", "right")}
-        values = np.abs(np.concatenate([surf["left"], surf["right"]]))
-        scale = float(np.percentile(values[values >= threshold], SCALE_PERCENTILE))
+        scale = float(np.abs(r_).max())
         scales.append(scale)
         for c, (h, view) in enumerate(views):
             plot_surf_stat_map(getattr(fsaverage, f"infl_{h}"), surf[h], hemi=h, view=view,
@@ -107,7 +107,7 @@ def draw(K, pattern, fo, offsets, labels_note, colours, row_titles, parcellation
         cb.set_ticklabels([f"{-scales[row]:.2f}", "0", f"{scales[row]:+.2f}"])
         cb.ax.tick_params(labelsize=8, length=2)
         cb.outline.set_visible(False)
-    fig.text(0.965, 0.5, "Relative amplitude envelope (SD)", rotation=90, ha="center",
+    fig.text(0.965, 0.5, "Amplitude envelope relative to average (SD)", rotation=90, ha="center",
              va="center", fontsize=11, fontweight="bold")
     fig.suptitle(f"K = {K}", fontsize=16, fontweight="bold", y=1 - 0.12 / total_h)
     for ax in axes.ravel():
@@ -169,7 +169,7 @@ def main() -> None:
                 titles.append("Unmatched")
                 notes.append(f"closest: State {a + 1}, r = {rr:.2f}")
                 colours.append(style.TEXT_MUTED)
-        draw(K, pattern[rows], fo[rows], offsets[rows], notes, colours, titles,
+        draw(K, pattern[rows], rel[rows], fo[rows], offsets[rows], notes, colours, titles,
              args.parcellation, args.output_dir / f"figure_S7_model_order_K{K:02d}", style)
         print(f"K = {K} drawn", flush=True)
 
